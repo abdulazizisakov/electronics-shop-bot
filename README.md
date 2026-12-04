@@ -49,6 +49,7 @@ users.json
         "lastname": "Valiyev"
     }
 ]
+```
 
 products.json
 ```json
@@ -63,6 +64,7 @@ products.json
         "price": 41324.432,
     }
 ]
+```
 
 
 categories.json
@@ -73,6 +75,7 @@ categories.json
         "name": "fadfads"
     }
 ]
+```
 
 
 carts.json
@@ -95,6 +98,7 @@ carts.json
         ]
     }
 ]
+```
 
 
 orders.json
@@ -118,3 +122,4 @@ orders.json
         ]
     }
 ]
+```
