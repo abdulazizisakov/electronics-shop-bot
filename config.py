@@ -1,5 +1,5 @@
-from pathlib import Path
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -15,15 +15,14 @@ ADMIN_IDS: list[int] = [
     if admin_id.strip().isdigit()
 ]
 
-# Kerakli kanal yoki guruhlarni shu ro'yxatga qo'shing:
-# CHANNELS = [
-#     {
-#         "chat_id": "@sizning_kanal",
-#         "title": "Kanal nomi",
-#         "url": "https://t.me/sizning_kanal",
-#     },
-# ]
-CHANNELS: list[dict[str, str | int]] = []
+# Majburiy obuna kanallari/guruhlari
+CHANNELS: list[dict[str, str | int]] = [
+    {
+        "chat_id": "@networkdevelopers77",
+        "title": "Network developers",
+        "url": "https://t.me/networkdevelopers77",
+    },
+]
 
 BASE_DIR: Path = Path(__file__).resolve().parent
 DATA_DIR: Path = BASE_DIR / "database"
