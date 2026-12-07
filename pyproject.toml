@@ -7,7 +7,10 @@ authors = [
     { name = "abdulazizisakov", email = "abdulazizisakov5123@gmaail.com" }
 ]
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "python-dotenv>=1.2.4",
+    "python-telegram-bot==13.15",
+]
 
 [project.scripts]
 electronics-shop-bot = "electronics_shop_bot:main"
