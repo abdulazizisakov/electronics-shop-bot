@@ -15,6 +15,16 @@ ADMIN_IDS: list[int] = [
     if admin_id.strip().isdigit()
 ]
 
+# Kerakli kanal yoki guruhlarni shu ro'yxatga qo'shing:
+# CHANNELS = [
+#     {
+#         "chat_id": "@sizning_kanal",
+#         "title": "Kanal nomi",
+#         "url": "https://t.me/sizning_kanal",
+#     },
+# ]
+CHANNELS: list[dict[str, str | int]] = []
+
 BASE_DIR: Path = Path(__file__).resolve().parent
 DATA_DIR: Path = BASE_DIR / "database"
 

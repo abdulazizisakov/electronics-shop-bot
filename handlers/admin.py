@@ -2,7 +2,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackContext, ConversationHandler
 
 from keyboards.admin import get_admin_menu_keyboard
-from keyboards.user import get_main_menu_keyboard
+from keyboards.user import BACK_BUTTON_TEXT, get_back_keyboard, get_main_menu_keyboard
 from services.order_service import get_orders
 from services.product_service import (
     add_category,
@@ -14,7 +14,6 @@ from services.product_service import (
 )
 from utils.helpers import format_price, is_admin
 
-# ConversationHandler bosqichlari
 ADD_CATEGORY_NAME = 1
 ADD_PRODUCT_CATEGORY = 2
 ADD_PRODUCT_NAME = 3
@@ -105,46 +104,15 @@ def admin_orders_list_handler(update: Update, context: CallbackContext) -> None:
     update.message.reply_text("\n".join(lines), parse_mode="HTML")
 
 
-# --- Kategoriya qo'shish oqimi ---
-def start_add_category(update: Update, context: CallbackContext) -> int:
-    """'➕ Kategoriya qo'shish' bosilganda nom so'raydi."""
-    if not _check_admin(update) or update.message is None:
-        return ConversationHandler.END
-
-    update.message.reply_text("📁 Yangi kategoriya nomini kiriting (bekor qilish uchun /cancel):")
-    return ADD_CATEGORY_NAME
-
-
-def receive_category_name(update: Update, context: CallbackContext) -> int:
-    """Kiritilgan nom bilan yangi kategoriya yaratadi."""
-    if update.message is None or not update.message.text:
-        return ADD_CATEGORY_NAME
-
-    name = update.message.text.strip()
-    if not name:
-        update.message.reply_text("Kategoriya nomi bo'sh bo'lmasin. Qayta kiriting:")
-        return ADD_CATEGORY_NAME
-
-    created = add_category(name)
-    update.message.reply_text(
-        f"✅ Kategoriya qo'shildi: <b>{created.get('name')}</b> (ID: <code>{created.get('id')}</code>)",
-        parse_mode="HTML",
-        reply_markup=get_admin_menu_keyboard(),
-    )
-    return ConversationHandler.END
-
-
-# --- Mahsulot qo'shish oqimi ---
-def start_add_product(update: Update, context: CallbackContext) -> int:
-    """'➕ Mahsulot qo'shish' bosilganda kategoriyani tanlash tugmalarini chiqaradi."""
-    if not _check_admin(update) or update.message is None:
-        return ConversationHandler.END
-
+def _send_product_category_prompt(update: Update) -> int:
+    """Mahsulot qo'shish uchun kategoriya tanlash tugmalarini chiqaradi."""
     categories = get_categories()
     if not categories:
-        update.message.reply_text(
-            "⚠️ Avval kamida bitta kategoriya qo'shing ('➕ Kategoriya qo'shish')."
-        )
+        if update.message:
+            update.message.reply_text(
+                "⚠️ Avval kamida bitta kategoriya qo'shing ('➕ Kategoriya qo'shish').",
+                reply_markup=get_admin_menu_keyboard(),
+            )
         return ConversationHandler.END
 
     buttons = [
@@ -156,11 +124,63 @@ def start_add_product(update: Update, context: CallbackContext) -> int:
         ]
         for cat in categories
     ]
-    update.message.reply_text(
-        "Mahsulot qaysi kategoriyaga tegishli? Tanlang:",
-        reply_markup=InlineKeyboardMarkup(buttons),
-    )
+    if update.message:
+        update.message.reply_text(
+            "Mahsulot qaysi kategoriyaga tegishli? Tanlang yoki «⬅️ Orqaga» bosing:",
+            reply_markup=InlineKeyboardMarkup(buttons),
+        )
+        update.message.reply_text("👇", reply_markup=get_back_keyboard())
     return ADD_PRODUCT_CATEGORY
+
+
+def start_add_category(update: Update, context: CallbackContext) -> int:
+    """'➕ Kategoriya qo'shish' bosilganda nom so'raydi."""
+    if not _check_admin(update) or update.message is None:
+        return ConversationHandler.END
+
+    update.message.reply_text(
+        "📁 Yangi kategoriya nomini kiriting (qaytish uchun «⬅️ Orqaga»):",
+        reply_markup=get_back_keyboard(),
+    )
+    return ADD_CATEGORY_NAME
+
+
+def receive_category_name(update: Update, context: CallbackContext) -> int:
+    """Kiritilgan nom bilan kategoriya qo'shadi yoki ortga qaytaradi."""
+    if update.message is None or not update.message.text:
+        return ADD_CATEGORY_NAME
+
+    name = update.message.text.strip()
+    if name == BACK_BUTTON_TEXT:
+        update.message.reply_text("⬅️ Admin menyusiga qaytdingiz.", reply_markup=get_admin_menu_keyboard())
+        return ConversationHandler.END
+
+    if not name:
+        update.message.reply_text("Kategoriya nomi bo'sh bo'lmasin. Qayta kiriting:", reply_markup=get_back_keyboard())
+        return ADD_CATEGORY_NAME
+
+    created = add_category(name)
+    update.message.reply_text(
+        f"✅ Kategoriya qo'shildi: <b>{created.get('name')}</b> (ID: <code>{created.get('id')}</code>)",
+        parse_mode="HTML",
+        reply_markup=get_admin_menu_keyboard(),
+    )
+    return ConversationHandler.END
+
+
+def start_add_product(update: Update, context: CallbackContext) -> int:
+    """'➕ Mahsulot qo'shish' bosilganda kategoriyani tanlashni boshlaydi."""
+    if not _check_admin(update) or update.message is None:
+        return ConversationHandler.END
+    return _send_product_category_prompt(update)
+
+
+def back_from_product_category(update: Update, context: CallbackContext) -> int:
+    """Kategoriya bosqichida '⬅️ Orqaga' bosilganda admin menyusiga qaytaradi."""
+    context.user_data.clear()
+    if update.message:
+        update.message.reply_text("⬅️ Admin menyusiga qaytdingiz.", reply_markup=get_admin_menu_keyboard())
+    return ConversationHandler.END
 
 
 def receive_product_category(update: Update, context: CallbackContext) -> int:
@@ -174,56 +194,100 @@ def receive_product_category(update: Update, context: CallbackContext) -> int:
     context.user_data["new_product_category_id"] = category_id
 
     query.edit_message_text("🔌 Yangi mahsulot nomini kiriting:")
+    if query.message:
+        query.message.reply_text("👇 Nomi (qaytish uchun «⬅️ Orqaga»):", reply_markup=get_back_keyboard())
     return ADD_PRODUCT_NAME
 
 
 def receive_product_name(update: Update, context: CallbackContext) -> int:
-    """Mahsulot nomini saqlab, tavsifini so'raydi."""
+    """Mahsulot nomini saqlab, tavsifini so'raydi yoki ortga qaytaradi."""
     if update.message is None or not update.message.text:
         return ADD_PRODUCT_NAME
 
-    context.user_data["new_product_name"] = update.message.text.strip()
-    update.message.reply_text("📝 Mahsulot tavsifini kiriting:")
+    text = update.message.text.strip()
+    if text == BACK_BUTTON_TEXT:
+        return _send_product_category_prompt(update)
+
+    context.user_data["new_product_name"] = text
+    update.message.reply_text(
+        "📝 Mahsulot tavsifini kiriting (qaytish uchun «⬅️ Orqaga»):",
+        reply_markup=get_back_keyboard(),
+    )
     return ADD_PRODUCT_DESC
 
 
 def receive_product_desc(update: Update, context: CallbackContext) -> int:
-    """Tavsifni saqlab, narxini so'raydi."""
+    """Tavsifni saqlab, narxini so'raydi yoki ortga qaytaradi."""
     if update.message is None or not update.message.text:
         return ADD_PRODUCT_DESC
 
-    context.user_data["new_product_desc"] = update.message.text.strip()
-    update.message.reply_text("💰 Mahsulot narxini son ko'rinishida kiriting (masalan: 1500000):")
+    text = update.message.text.strip()
+    if text == BACK_BUTTON_TEXT:
+        update.message.reply_text(
+            "⬅️ Orqaga qaytdingiz.\n🔌 Mahsulot nomini kiriting:",
+            reply_markup=get_back_keyboard(),
+        )
+        return ADD_PRODUCT_NAME
+
+    context.user_data["new_product_desc"] = text
+    update.message.reply_text(
+        "💰 Mahsulot narxini son ko'rinishida kiriting (masalan: 1500000; qaytish uchun «⬅️ Orqaga»):",
+        reply_markup=get_back_keyboard(),
+    )
     return ADD_PRODUCT_PRICE
 
 
 def receive_product_price(update: Update, context: CallbackContext) -> int:
-    """Narxni tekshirib saqlaydi va ombordagi sonini (stock) so'raydi."""
+    """Narxni tekshirib saqlaydi va ombordagi sonini so'raydi yoki ortga qaytaradi."""
     if update.message is None or not update.message.text:
         return ADD_PRODUCT_PRICE
 
-    raw_price = update.message.text.strip().replace(" ", "").replace(",", ".")
+    raw = update.message.text.strip()
+    if raw == BACK_BUTTON_TEXT:
+        update.message.reply_text(
+            "⬅️ Orqaga qaytdingiz.\n📝 Mahsulot tavsifini kiriting:",
+            reply_markup=get_back_keyboard(),
+        )
+        return ADD_PRODUCT_DESC
+
+    raw_price = raw.replace(" ", "").replace(",", ".")
     try:
         price = float(raw_price)
         if price < 0:
             raise ValueError
     except ValueError:
-        update.message.reply_text("⚠️ Narx noto'g'ri kiritildi. Faqat musbat son kiriting:")
+        update.message.reply_text(
+            "⚠️ Narx noto'g'ri kiritildi. Faqat musbat son kiriting (yoki «⬅️ Orqaga»):",
+            reply_markup=get_back_keyboard(),
+        )
         return ADD_PRODUCT_PRICE
 
     context.user_data["new_product_price"] = price
-    update.message.reply_text("📦 Ombordagi mahsulot sonini (butun son) kiriting (masalan: 10):")
+    update.message.reply_text(
+        "📦 Ombordagi mahsulot sonini (butun son) kiriting (masalan: 10; qaytish uchun «⬅️ Orqaga»):",
+        reply_markup=get_back_keyboard(),
+    )
     return ADD_PRODUCT_STOCK
 
 
 def receive_product_stock(update: Update, context: CallbackContext) -> int:
-    """Ombordagi sonini tekshirib, yangi mahsulotni products.json ga saqlaydi."""
+    """Ombordagi sonini tekshirib, yangi mahsulotni saqlaydi yoki ortga qaytaradi."""
     if update.message is None or not update.message.text:
         return ADD_PRODUCT_STOCK
 
     raw_stock = update.message.text.strip()
+    if raw_stock == BACK_BUTTON_TEXT:
+        update.message.reply_text(
+            "⬅️ Orqaga qaytdingiz.\n💰 Mahsulot narxini kiriting:",
+            reply_markup=get_back_keyboard(),
+        )
+        return ADD_PRODUCT_PRICE
+
     if not raw_stock.isdigit():
-        update.message.reply_text("⚠️ Miqdor butun musbat son bo'lishi kerak (masalan: 10):")
+        update.message.reply_text(
+            "⚠️ Miqdor butun musbat son bo'lishi kerak (masalan: 10; yoki «⬅️ Orqaga»):",
+            reply_markup=get_back_keyboard(),
+        )
         return ADD_PRODUCT_STOCK
 
     stock = int(raw_stock)
