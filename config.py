@@ -15,7 +15,9 @@ ADMIN_IDS: list[int] = [
     if admin_id.strip().isdigit()
 ]
 
-# Majburiy obuna kanallari/guruhlari
+# Majburiy obuna uchun kanal yoki guruhlar ro'yxati.
+# Eslatma: bot ushbu kanal/guruhda admin bo'lishi shart.
+# Agar kanal yopiq bo'lsa, chat_id ga "-100..." raqamli ID kiriting.
 CHANNELS: list[dict[str, str | int]] = [
     {
         "chat_id": "@networkdevelopers77",
