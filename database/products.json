@@ -22,7 +22,7 @@
         "name": "Lenovo IdeaPad Slim 3 i5",
         "description": "15.6 FHD, Core i5, 16GB RAM, 512GB SSD",
         "status": true,
-        "stock": 4,
+        "stock": 3,
         "category_id": 2,
         "price": 6400000.0
     },
@@ -67,7 +67,7 @@
         "name": "Xiaomi 33W Turbo Charge",
         "description": "USB-A + kabel komplekti, tez quvvatlash",
         "status": true,
-        "stock": 20,
+        "stock": 19,
         "category_id": 4,
         "price": 165000.0
     },
@@ -85,7 +85,7 @@
         "name": "Ugreen USB-C Hub 4-in-1",
         "description": "4 ta USB 3.0 port, alyuminiy korpus",
         "status": true,
-        "stock": 9,
+        "stock": 8,
         "category_id": 5,
         "price": 230000.0
     }

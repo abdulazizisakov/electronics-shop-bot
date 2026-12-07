@@ -3,7 +3,20 @@
         "telegram_user_id": 6024984072,
         "telegram_username": "orrrcaaa",
         "telegram_firtname": "Исаков",
-        "firstname": "Исаков",
-        "lastname": ""
+        "firstname": "Isakov",
+        "lastname": "Abdulaziz",
+        "full_name": "Isakov Abdulaziz",
+        "phone": "+998912656600",
+        "photo_file_id": "AgACAgIAAxkBAAICE2sWoIDfknF6I0mf1mK22bF0auL7AAJSImsbPXSwSDlrfUDESHibAQADAgADbQADPQQ"
+    },
+    {
+        "telegram_user_id": 5751975734,
+        "telegram_username": "abdurahmon_kamalov",
+        "telegram_firtname": "Абдураҳмон",
+        "full_name": "Abdurahmon Kamalov",
+        "firstname": "Abdurahmon",
+        "lastname": "Kamalov",
+        "phone": "+998932232238",
+        "photo_file_id": "AgACAgIAAxkBAAICOWsWpCIDCumkDGFg_0SSuvYTqBHlAAKHM2sbeg25SMuSi4YDRJT0AQADAgADeAADPQQ"
     }
 ]

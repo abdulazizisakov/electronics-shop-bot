@@ -91,7 +91,8 @@ def get_unsubscribed_channels(context: CallbackContext, user_id: int) -> list[di
             member = context.bot.get_chat_member(chat_id=chat_id, user_id=user_id)
             if member.status in ("left", "kicked"):
                 missing.append(ch)
-        except Exception:
+        except Exception as exc:
+            print(f"[OBUNA XATOSI] chat_id={chat_id}, user_id={user_id}: {exc}")
             missing.append(ch)
     return missing
 

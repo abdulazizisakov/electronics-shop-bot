@@ -1,6 +1,8 @@
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackContext
 
+from handlers.start import ensure_access
+from keyboards.user import BACK_BUTTON_TEXT, get_main_menu_keyboard
 from services.cart_service import add_to_cart
 from services.product_service import (
     get_categories,
@@ -16,9 +18,15 @@ def show_categories_handler(update: Update, context: CallbackContext) -> None:
     if update.message is None:
         return
 
+    if not ensure_access(update, context):
+        return
+
     categories = get_categories()
     if not categories:
-        update.message.reply_text("Hozircha kategoriyalar mavjud emas.")
+        update.message.reply_text(
+            "Hozircha kategoriyalar mavjud emas.",
+            reply_markup=get_main_menu_keyboard(),
+        )
         return
 
     buttons = [
@@ -32,8 +40,26 @@ def show_categories_handler(update: Update, context: CallbackContext) -> None:
     ]
 
     update.message.reply_text(
-        "Kategoriyani tanlang:",
+        "Kategoriyani tanlang (asosiy menyuga qaytish uchun «⬅️ Orqaga» bosing):",
         reply_markup=InlineKeyboardMarkup(buttons),
+    )
+    update.message.reply_text(
+        "👇 Menyudan foydalanishingiz mumkin:",
+        reply_markup=get_main_menu_keyboard(),
+    )
+
+
+def back_from_products_handler(update: Update, context: CallbackContext) -> None:
+    """Mahsulotlar bo'limida '⬅️ Orqaga' bosilganda asosiy menyuga qaytaradi."""
+    if update.message is None:
+        return
+
+    if not ensure_access(update, context):
+        return
+
+    update.message.reply_text(
+        f"{BACK_BUTTON_TEXT} — asosiy menyu:",
+        reply_markup=get_main_menu_keyboard(),
     )
 
 
@@ -41,6 +67,10 @@ def category_callback_handler(update: Update, context: CallbackContext) -> None:
     """Kategoriya tugmasi bosilganda shu kategoriyadagi mahsulotlarni ko'rsatadi."""
     query = update.callback_query
     if query is None or not query.data:
+        return
+
+    if not ensure_access(update, context):
+        query.answer()
         return
 
     query.answer()
@@ -92,6 +122,10 @@ def add_to_cart_callback_handler(update: Update, context: CallbackContext) -> No
     query = update.callback_query
     tg_user = update.effective_user
     if query is None or tg_user is None or not query.data:
+        return
+
+    if not ensure_access(update, context):
+        query.answer()
         return
 
     parts = query.data.split(":")

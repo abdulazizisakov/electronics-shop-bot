@@ -1,0 +1,31 @@
+[
+    {
+        "id": 1,
+        "user_id": 6024984072,
+        "total_price": 6565000.0,
+        "items": [
+            {
+                "id": 1,
+                "product_id": 3,
+                "quantity": 1
+            },
+            {
+                "id": 2,
+                "product_id": 8,
+                "quantity": 1
+            }
+        ]
+    },
+    {
+        "id": 2,
+        "user_id": 5751975734,
+        "total_price": 230000.0,
+        "items": [
+            {
+                "id": 1,
+                "product_id": 10,
+                "quantity": 1
+            }
+        ]
+    }
+]
