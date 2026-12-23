@@ -10,7 +10,6 @@ from telegram.ext import (
 )
 
 from config import BOT_TOKEN
-from database.db import ensure_data_files
 from handlers.admin import (
     ADD_CATEGORY_NAME,
     ADD_PRODUCT_CATEGORY,
@@ -62,8 +61,6 @@ logging.basicConfig(
 
 def main() -> None:
     """Botni ishga tushiradi va barcha handlerlarni ulaydi."""
-    ensure_data_files()
-
     updater = Updater(token=BOT_TOKEN, use_context=True)
     dispatcher = updater.dispatcher
 

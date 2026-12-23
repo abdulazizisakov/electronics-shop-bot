@@ -1,63 +1,140 @@
 from typing import Any
 
-from config import CATEGORIES_FILE, PRODUCTS_FILE
-from database.db import load_json, save_json
-from utils.helpers import generate_id
+from database.db import get_connection
 
 
 def get_categories() -> list[dict[str, Any]]:
-    """Barcha kategoriyalar ro'yxatini qaytaradi."""
-    return load_json(CATEGORIES_FILE)
+    """Barcha kategoriyalar ro'yxatini PostgreSQL dan qaytaradi."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, name FROM categories ORDER BY id;")
+            return [dict(row) for row in cur.fetchall()]
+    finally:
+        conn.close()
 
 
 def get_category_by_id(category_id: int) -> dict[str, Any] | None:
     """ID bo'yicha bitta kategoriyani topadi."""
-    for category in get_categories():
-        if int(category.get("id", 0)) == int(category_id):
-            return category
-    return None
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, name FROM categories WHERE id = %s;",
+                (int(category_id),),
+            )
+            row = cur.fetchone()
+            return dict(row) if row else None
+    finally:
+        conn.close()
 
 
 def add_category(name: str) -> dict[str, Any]:
-    """Yangi kategoriya yaratib, categories.json ga saqlaydi."""
-    categories = get_categories()
-    new_category = {
-        "id": generate_id(categories),
-        "name": name.strip(),
-    }
-    categories.append(new_category)
-    save_json(CATEGORIES_FILE, categories)
-    return new_category
+    """Yangi kategoriya yaratib, PostgreSQL ga saqlaydi."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO categories (name) VALUES (%s) RETURNING id, name;",
+                (name.strip(),),
+            )
+            row = cur.fetchone()
+        conn.commit()
+        return dict(row)
+    finally:
+        conn.close()
 
 
 def get_products(only_active: bool = False) -> list[dict[str, Any]]:
     """Mahsulotlar ro'yxatini qaytaradi (ixtiyoriy faqat faol mahsulotlar)."""
-    products = load_json(PRODUCTS_FILE)
-    if not only_active:
-        return products
-    return [
-        product
-        for product in products
-        if bool(product.get("status", True)) and int(product.get("stock", 0)) > 0
-    ]
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            if only_active:
+                cur.execute(
+                    """
+                    SELECT id, name, description, status, stock, category_id, price
+                    FROM products
+                    WHERE status = TRUE AND stock > 0
+                    ORDER BY id;
+                    """
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT id, name, description, status, stock, category_id, price
+                    FROM products
+                    ORDER BY id;
+                    """
+                )
+            rows = cur.fetchall()
+            result = []
+            for row in rows:
+                item = dict(row)
+                item["price"] = float(item["price"])
+                result.append(item)
+            return result
+    finally:
+        conn.close()
 
 
 def get_products_by_category(category_id: int, only_active: bool = True) -> list[dict[str, Any]]:
     """Berilgan kategoriya ID bo'yicha mahsulotlarni qaytaradi."""
-    products = get_products(only_active=only_active)
-    return [
-        product
-        for product in products
-        if int(product.get("category_id", 0)) == int(category_id)
-    ]
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            if only_active:
+                cur.execute(
+                    """
+                    SELECT id, name, description, status, stock, category_id, price
+                    FROM products
+                    WHERE category_id = %s AND status = TRUE AND stock > 0
+                    ORDER BY id;
+                    """,
+                    (int(category_id),),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT id, name, description, status, stock, category_id, price
+                    FROM products
+                    WHERE category_id = %s
+                    ORDER BY id;
+                    """,
+                    (int(category_id),),
+                )
+            rows = cur.fetchall()
+            result = []
+            for row in rows:
+                item = dict(row)
+                item["price"] = float(item["price"])
+                result.append(item)
+            return result
+    finally:
+        conn.close()
 
 
 def get_product_by_id(product_id: int) -> dict[str, Any] | None:
     """ID bo'yicha bitta mahsulotni topadi."""
-    for product in get_products(only_active=False):
-        if int(product.get("id", 0)) == int(product_id):
-            return product
-    return None
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, name, description, status, stock, category_id, price
+                FROM products
+                WHERE id = %s;
+                """,
+                (int(product_id),),
+            )
+            row = cur.fetchone()
+            if not row:
+                return None
+            item = dict(row)
+            item["price"] = float(item["price"])
+            return item
+    finally:
+        conn.close()
 
 
 def add_product(
@@ -68,36 +145,54 @@ def add_product(
     category_id: int,
     status: bool = True,
 ) -> dict[str, Any]:
-    """Yangi mahsulot qo'shib, products.json ga saqlaydi."""
-    products = get_products(only_active=False)
-    new_product = {
-        "id": generate_id(products),
-        "name": name.strip(),
-        "description": description.strip(),
-        "status": bool(status),
-        "stock": int(stock),
-        "category_id": int(category_id),
-        "price": float(price),
-    }
-    products.append(new_product)
-    save_json(PRODUCTS_FILE, products)
-    return new_product
+    """Yangi mahsulot qo'shib, PostgreSQL ga saqlaydi."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO products (name, description, status, stock, category_id, price)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id, name, description, status, stock, category_id, price;
+                """,
+                (
+                    name.strip(),
+                    description.strip(),
+                    bool(status),
+                    int(stock),
+                    int(category_id),
+                    float(price),
+                ),
+            )
+            row = cur.fetchone()
+        conn.commit()
+        item = dict(row)
+        item["price"] = float(item["price"])
+        return item
+    finally:
+        conn.close()
 
 
 def decrease_stock(product_id: int, quantity: int) -> bool:
     """Buyurtma rasmiylashtirilganda mahsulot qoldig'ini (stock) kamaytiradi."""
-    products = get_products(only_active=False)
-    for product in products:
-        if int(product.get("id", 0)) == int(product_id):
-            current_stock = int(product.get("stock", 0))
-            if current_stock < int(quantity):
-                return False
-            product["stock"] = current_stock - int(quantity)
-            if product["stock"] == 0:
-                product["status"] = False
-            save_json(PRODUCTS_FILE, products)
-            return True
-    return False
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE products
+                SET stock = stock - %s,
+                    status = CASE WHEN stock - %s = 0 THEN FALSE ELSE status END
+                WHERE id = %s AND stock >= %s
+                RETURNING id;
+                """,
+                (int(quantity), int(quantity), int(product_id), int(quantity)),
+            )
+            updated = cur.fetchone()
+        conn.commit()
+        return updated is not None
+    finally:
+        conn.close()
 
 
 def seed_electronics_data() -> dict[str, int]:

@@ -1,22 +1,48 @@
 from typing import Any
 
-from config import CARTS_FILE
-from database.db import load_json, save_json
+from database.db import get_connection
 from services.product_service import get_product_by_id
-from utils.helpers import generate_id
 
 
 def get_carts() -> list[dict[str, Any]]:
-    """Barcha foydalanuvchilar savatchalarini carts.json dan o'qiydi."""
-    return load_json(CARTS_FILE)
+    """Barcha foydalanuvchilar savatchalarini PostgreSQL dan o'qiydi."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, user_id FROM carts ORDER BY id;")
+            carts = [dict(row) for row in cur.fetchall()]
+            for cart in carts:
+                cur.execute(
+                    "SELECT id, product_id, quantity FROM cart_items WHERE cart_id = %s ORDER BY id;",
+                    (cart["id"],),
+                )
+                cart["items"] = [dict(item) for item in cur.fetchall()]
+            return carts
+    finally:
+        conn.close()
 
 
 def get_user_cart(user_id: int) -> dict[str, Any] | None:
     """Berilgan user_id ga tegishli savatchani topadi."""
-    for cart in get_carts():
-        if int(cart.get("user_id", 0)) == int(user_id):
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, user_id FROM carts WHERE user_id = %s;",
+                (int(user_id),),
+            )
+            cart_row = cur.fetchone()
+            if not cart_row:
+                return None
+            cart = dict(cart_row)
+            cur.execute(
+                "SELECT id, product_id, quantity FROM cart_items WHERE cart_id = %s ORDER BY id;",
+                (cart["id"],),
+            )
+            cart["items"] = [dict(item) for item in cur.fetchall()]
             return cart
-    return None
+    finally:
+        conn.close()
 
 
 def get_or_create_user_cart(user_id: int) -> dict[str, Any]:
@@ -25,15 +51,19 @@ def get_or_create_user_cart(user_id: int) -> dict[str, Any]:
     if cart is not None:
         return cart
 
-    carts = get_carts()
-    new_cart = {
-        "id": generate_id(carts),
-        "user_id": int(user_id),
-        "items": [],
-    }
-    carts.append(new_cart)
-    save_json(CARTS_FILE, carts)
-    return new_cart
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO carts (user_id) VALUES (%s) RETURNING id, user_id;",
+                (int(user_id),),
+            )
+            cart = dict(cur.fetchone())
+            cart["items"] = []
+        conn.commit()
+        return cart
+    finally:
+        conn.close()
 
 
 def add_to_cart(user_id: int, product_id: int, quantity: int = 1) -> tuple[bool, str]:
@@ -49,81 +79,98 @@ def add_to_cart(user_id: int, product_id: int, quantity: int = 1) -> tuple[bool,
         return False, "Bu mahsulot hozir sotuvda emas."
 
     stock = int(product.get("stock", 0))
-    carts = get_carts()
+    cart = get_or_create_user_cart(user_id)
+    cart_id = int(cart["id"])
 
-    # Savatchani topish yoki yaratish
-    target_cart = None
-    for cart in carts:
-        if int(cart.get("user_id", 0)) == int(user_id):
-            target_cart = cart
-            break
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, quantity FROM cart_items WHERE cart_id = %s AND product_id = %s;",
+                (cart_id, int(product_id)),
+            )
+            existing = cur.fetchone()
 
-    if target_cart is None:
-        target_cart = {
-            "id": generate_id(carts),
-            "user_id": int(user_id),
-            "items": [],
-        }
-        carts.append(target_cart)
+            if existing:
+                new_qty = int(existing["quantity"]) + int(quantity)
+                if new_qty > stock:
+                    return False, f"Omborda faqat {stock} dona mahsulot qolgan."
+                cur.execute(
+                    "UPDATE cart_items SET quantity = %s WHERE id = %s;",
+                    (new_qty, existing["id"]),
+                )
+                conn.commit()
+                return True, "Mahsulot savatchada yangilandi."
 
-    items: list[dict[str, Any]] = target_cart.setdefault("items", [])
-
-    # Mahsulot savatchada allaqachon bor-yo'qligini tekshirish
-    for item in items:
-        if int(item.get("product_id", 0)) == int(product_id):
-            new_qty = int(item.get("quantity", 0)) + int(quantity)
-            if new_qty > stock:
+            if int(quantity) > stock:
                 return False, f"Omborda faqat {stock} dona mahsulot qolgan."
-            item["quantity"] = new_qty
-            save_json(CARTS_FILE, carts)
-            return True, "Mahsulot savatchada yangilandi."
 
-    if int(quantity) > stock:
-        return False, f"Omborda faqat {stock} dona mahsulot qolgan."
-
-    new_item = {
-        "id": generate_id(items),
-        "product_id": int(product_id),
-        "quantity": int(quantity),
-    }
-    items.append(new_item)
-    save_json(CARTS_FILE, carts)
-    return True, "Mahsulot savatchaga qo'shildi."
+            cur.execute(
+                "INSERT INTO cart_items (cart_id, product_id, quantity) VALUES (%s, %s, %s);",
+                (cart_id, int(product_id), int(quantity)),
+            )
+        conn.commit()
+        return True, "Mahsulot savatchaga qo'shildi."
+    finally:
+        conn.close()
 
 
 def clear_user_cart(user_id: int) -> None:
     """Foydalanuvchi savatchasidagi barcha mahsulotlarni tozalaydi."""
-    carts = get_carts()
-    for cart in carts:
-        if int(cart.get("user_id", 0)) == int(user_id):
-            cart["items"] = []
-            break
-    save_json(CARTS_FILE, carts)
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                DELETE FROM cart_items
+                WHERE cart_id IN (SELECT id FROM carts WHERE user_id = %s);
+                """,
+                (int(user_id),),
+            )
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def calculate_cart_details(user_id: int) -> tuple[list[dict[str, Any]], float]:
     """Savatchadagi har bir mahsulot ma'lumotini (nomi, narxi, summasi) va jami summani hisoblaydi."""
-    cart = get_user_cart(user_id)
-    if not cart:
-        return [], 0.0
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    ci.id AS item_id,
+                    p.id AS product_id,
+                    p.name,
+                    p.price,
+                    ci.quantity
+                FROM carts c
+                JOIN cart_items ci ON ci.cart_id = c.id
+                JOIN products p ON p.id = ci.product_id
+                WHERE c.user_id = %s
+                ORDER BY ci.id;
+                """,
+                (int(user_id),),
+            )
+            rows = cur.fetchall()
+    finally:
+        conn.close()
 
     detailed_items: list[dict[str, Any]] = []
     total_price = 0.0
 
-    for item in cart.get("items", []):
-        product = get_product_by_id(int(item.get("product_id", 0)))
-        if product is None:
-            continue
-        quantity = int(item.get("quantity", 0))
-        price = float(product.get("price", 0.0))
+    for row in rows:
+        quantity = int(row["quantity"])
+        price = float(row["price"])
         subtotal = price * quantity
         total_price += subtotal
 
         detailed_items.append(
             {
-                "item_id": item.get("id"),
-                "product_id": product.get("id"),
-                "name": product.get("name"),
+                "item_id": row["item_id"],
+                "product_id": row["product_id"],
+                "name": row["name"],
                 "price": price,
                 "quantity": quantity,
                 "subtotal": subtotal,

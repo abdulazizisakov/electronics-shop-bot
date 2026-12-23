@@ -4,8 +4,8 @@ from typing import Any
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import CallbackContext, ConversationHandler
 
-from config import CHANNELS, USERS_FILE
-from database.db import load_json, save_json
+from config import CHANNELS
+from database.db import get_connection
 from keyboards.user import (
     BACK_BUTTON_TEXT,
     get_back_keyboard,
@@ -18,11 +18,30 @@ REG_FULLNAME, REG_PHONE, REG_PHOTO = range(3)
 
 
 def get_user_by_tg_id(tg_id: int) -> dict[str, Any] | None:
-    """telegram_user_id bo'yicha foydalanuvchini users.json dan topadi."""
-    for user in load_json(USERS_FILE):
-        if int(user.get("telegram_user_id", 0)) == int(tg_id):
-            return user
-    return None
+    """telegram_user_id bo'yicha foydalanuvchini PostgreSQL dan topadi."""
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    telegram_user_id,
+                    telegram_username,
+                    telegram_firstname,
+                    firstname,
+                    lastname,
+                    full_name,
+                    phone,
+                    photo_file_id
+                FROM users
+                WHERE telegram_user_id = %s;
+                """,
+                (int(tg_id),),
+            )
+            row = cur.fetchone()
+            return dict(row) if row else None
+    finally:
+        conn.close()
 
 
 def is_user_registered(user: dict[str, Any] | None) -> bool:
@@ -42,39 +61,65 @@ def save_registered_user(
     phone: str,
     photo_file_id: str,
 ) -> dict[str, Any]:
-    """Foydalanuvchi ma'lumotlarini users.json ga saqlaydi yoki yangilaydi."""
-    users = load_json(USERS_FILE)
+    """Foydalanuvchi ma'lumotlarini PostgreSQL ga saqlaydi yoki yangilaydi."""
     tg_id = int(tg_user.id)
+    tg_username = tg_user.username or ""
+    tg_firstname = tg_user.first_name or ""
 
     parts = full_name.strip().split(maxsplit=1)
-    firstname = parts[0] if parts else (tg_user.first_name or "")
+    firstname = parts[0] if parts else tg_firstname
     lastname = parts[1] if len(parts) > 1 else (tg_user.last_name or "")
 
-    for user in users:
-        if int(user.get("telegram_user_id", 0)) == tg_id:
-            user["telegram_username"] = tg_user.username or ""
-            user["telegram_firtname"] = tg_user.first_name or ""
-            user["full_name"] = full_name.strip()
-            user["firstname"] = firstname
-            user["lastname"] = lastname
-            user["phone"] = phone.strip()
-            user["photo_file_id"] = photo_file_id
-            save_json(USERS_FILE, users)
-            return user
-
-    new_user = {
-        "telegram_user_id": tg_id,
-        "telegram_username": tg_user.username or "",
-        "telegram_firtname": tg_user.first_name or "",
-        "full_name": full_name.strip(),
-        "firstname": firstname,
-        "lastname": lastname,
-        "phone": phone.strip(),
-        "photo_file_id": photo_file_id,
-    }
-    users.append(new_user)
-    save_json(USERS_FILE, users)
-    return new_user
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO users (
+                    telegram_user_id,
+                    telegram_username,
+                    telegram_firstname,
+                    firstname,
+                    lastname,
+                    full_name,
+                    phone,
+                    photo_file_id
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (telegram_user_id) DO UPDATE SET
+                    telegram_username = EXCLUDED.telegram_username,
+                    telegram_firstname = EXCLUDED.telegram_firstname,
+                    firstname = EXCLUDED.firstname,
+                    lastname = EXCLUDED.lastname,
+                    full_name = EXCLUDED.full_name,
+                    phone = EXCLUDED.phone,
+                    photo_file_id = EXCLUDED.photo_file_id
+                RETURNING
+                    telegram_user_id,
+                    telegram_username,
+                    telegram_firstname,
+                    firstname,
+                    lastname,
+                    full_name,
+                    phone,
+                    photo_file_id;
+                """,
+                (
+                    tg_id,
+                    tg_username,
+                    tg_firstname,
+                    firstname,
+                    lastname,
+                    full_name.strip(),
+                    phone.strip(),
+                    photo_file_id,
+                ),
+            )
+            row = cur.fetchone()
+        conn.commit()
+        return dict(row)
+    finally:
+        conn.close()
 
 
 def get_unsubscribed_channels(context: CallbackContext, user_id: int) -> list[dict[str, Any]]:

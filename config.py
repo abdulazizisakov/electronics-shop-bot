@@ -26,6 +26,13 @@ CHANNELS: list[dict[str, str | int]] = [
     },
 ]
 
+# PostgreSQL ulanish sozlamalari
+DB_NAME: str = os.getenv("DB_NAME", "electronics_shop_db").strip()
+DB_USER: str = os.getenv("DB_USER", "postgres").strip()
+DB_PASSWORD: str = os.getenv("DB_PASSWORD", "").strip()
+DB_HOST: str = os.getenv("DB_HOST", "localhost").strip()
+DB_PORT: str = os.getenv("DB_PORT", "5434").strip()
+
 BASE_DIR: Path = Path(__file__).resolve().parent
 DATA_DIR: Path = BASE_DIR / "database"
 
